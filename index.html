@@ -11,9 +11,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..850&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
+<script>(function(){try{var a=JSON.parse(localStorage.getItem("gastos.apariencia")||"{}")||{},r=document.documentElement;if(a.tema==="claro")r.setAttribute("data-theme","light");else if(a.tema==="oscuro")r.setAttribute("data-theme","dark");r.setAttribute("data-font",a.fuente||"atkinson");var z={s:.92,l:1.12,xl:1.25}[a.letra];if(z)r.style.zoom=z;}catch(e){}})();</script>
+<link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 
 /* VOICE everyday money tool, hermana de Hogar y Patrimonio
@@ -173,6 +173,51 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .sw label{font-size:13px;font-weight:700;color:var(--ink2);display:grid;gap:4px}
 .shbox{margin-top:8px;padding:12px;border-radius:14px;background:var(--pau-s)}
 .chip.p[aria-pressed=true]{background:var(--pau);border-color:var(--pau);color:#fff}
+
+/* ---- 1.1.0: fuentes propias (funcionan sin señal) ---- */
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(fonts/archivo-latin-wdth-normal.woff2) format("woff2")}
+@font-face{font-family:"Onest";font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/onest-latin-wght-normal.woff2) format("woff2")}
+:root[data-font=onest]{--f-d:"Onest",system-ui,sans-serif;--f-b:"Onest",system-ui,sans-serif}
+:root[data-font=sistema]{--f-d:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--f-b:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+/* Apariencia */
+.seg.ap button{white-space:normal;line-height:1.1;padding:0 4px}
+.ap-prev{margin-top:12px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;display:grid;gap:2px}
+.ap-prev b{font:850 26px/1.1 var(--f-d)} .ap-prev span{color:var(--muted);font-size:14px}
+/* Estado de cobro en cada movimiento */
+.mv .a .st{display:block;margin-top:2px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.st.pend{color:var(--pau)} .st.ok{color:var(--ok)}
+/* Casillas de lo que te deben */
+.pq{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer;min-height:52px}
+.pq input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--pau);margin:0}
+.pq .grow{flex:1;display:grid;min-width:0}
+.pq .grow b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pq .sub{font-size:12.5px}
+.pk-bar{position:sticky;bottom:calc(100px + env(safe-area-inset-bottom,0px));background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0 10px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.pk-bar p{margin:0 0 8px}
+.lnk{background:none;border:0;color:var(--acc);font-weight:700;min-height:44px;padding:0}
+.pauc .lnk{color:var(--pau)}
+.lnk.otro{display:block;margin:8px auto 0}
+/* Repetidos */
+.rep h2 .cnt{display:inline-block;font-size:13px;background:var(--warn);color:#fff;border-radius:999px;padding:1px 8px;vertical-align:3px;margin-left:4px}
+.rep-p{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
+.rep-r{display:flex;align-items:center;gap:10px;padding:6px 0}
+.rep-r .grow{flex:1;display:grid;min-width:0}
+.rep-r .grow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rep-r .sub{font-size:12.5px}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+.rep-av{margin-top:14px;padding:12px 14px;border-radius:14px;background:light-dark(#FCE9E5,#3A1F1A);border:1.5px solid var(--warn)}
+.rep-av .t{margin:0 0 2px;font-weight:800;font-size:17px}
+.rep-av .btns{display:grid;gap:8px;margin-top:10px}
+/* En resumen */
+.resumen{margin-top:0;margin-bottom:12px}
+.resumen .rs-i{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.resumen .rs-i p{margin:0;font-size:15px}
+.resumen .rs-d{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--est)}
+.resumen .rs-d.ok{background:var(--ok)} .resumen .rs-d.warn{background:var(--warn)}
+.resumen .grow{flex:1}
+.resumen .rs-b{margin-top:6px}
 </style>
 </head>
 <body>
