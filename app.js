@@ -2,7 +2,7 @@
    Funciona sin señal: los cambios quedan en el celular y se envían solos al volver. */
 (function () {
 "use strict";
-var VERSION = "1.1.0";
+var VERSION = "1.1.2";
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 var NF = new Intl.NumberFormat("es-CL");
@@ -329,7 +329,7 @@ function vAju() {
   var h = apCard() + '<section class="card"><h2>Conexión con la planilla</h2><p class="sub" id="syncmsg"></p>';
   if (conn) h += '<div class="two" style="margin-top:10px"><button type="button" class="btn g" data-act="sync">Sincronizar ahora</button><button type="button" class="btn g" data-act="dolar">Actualizar dólar</button></div><p class="sub" style="margin-top:8px">Dólar en la planilla: ' + (tcUsd() ? "$" + NF.format(tcUsd()) : "sin dato") + '.</p>';
   h += '<details class="more"' + (conn ? "" : " open") + '><summary>' + (conn ? "Cambiar conexión" : "Conectar") + '</summary><p class="sub">Lo más simple es abrir en este celular el enlace que te llega con «enviarEnlace». También puedes pegar la URL (termina en /exec) y la clave.</p><input id="c-url" placeholder="https://script.google.com/…/exec" autocomplete="off" style="margin-top:8px"><input id="c-key" placeholder="Clave" autocomplete="off" style="margin-top:8px"><button type="button" class="btn" data-act="conectar" style="width:100%;margin-top:8px">Conectar</button></details></section>';
-  h += '<section class="card"><h2>Importar desde Claude</h2><p class="sub" style="overflow-wrap:anywhere">Pega el bloque que te entrego al revisar la cartola. Líneas aceptadas:<br>G|fecha|comercio|categoría|subcategoría|medio|total|mi parte|por cobrar|con quién|evento<br>I|fecha|fuente|concepto|bruto|retención|líquido|nota<br>R|fecha|monto|quién|nota</p><textarea id="imp" rows="4" style="margin-top:8px" placeholder="G|2026-12-03|ARTE VEGETAL|Alimentación|Almuerzos y colaciones|Tarjeta de crédito nacional|6690|6690|0"></textarea><button type="button" class="btn" data-act="imp" style="width:100%;margin-top:8px">Importar</button><p class="sub" id="impmsg" style="margin-top:6px">'+esc(ST.impmsg)+'</p></section>';
+  h += '<section class="card"><h2>Importar desde Claude</h2><p class="sub" style="overflow-wrap:anywhere">Pega el bloque que te entrego al revisar la cartola. Líneas aceptadas:<br>G|fecha|comercio|categoría|subcategoría|medio|total|mi parte|por cobrar|con quién|evento (G+ agrega sin revisar duplicados)<br>C|id|mes (conciliado) · E|id|campo|valor (corrige) · X|id (borra) · K|mes|medio|cartola|app|nota<br>I|fecha|fuente|concepto|bruto|retención|líquido|nota<br>R|fecha|monto|quién|nota</p><textarea id="imp" rows="4" style="margin-top:8px" placeholder="G|2026-12-03|ARTE VEGETAL|Alimentación|Almuerzos y colaciones|Tarjeta de crédito nacional|6690|6690|0"></textarea><button type="button" class="btn" data-act="imp" style="width:100%;margin-top:8px">Importar</button><p class="sub" id="impmsg" style="margin-top:6px">'+esc(ST.impmsg)+'</p></section>';
   h += '<section class="card"><h2>Bolsillos y categorías</h2>' + ALL.map(function (k) {
     var cs = S.cat.filter(function (c) { return BKEY[c.bolsillo] === k; }), gs = []; cs.forEach(function (c) { if (gs.indexOf(c.categoria) < 0) gs.push(c.categoria); });
     return '<details class="more"><summary><span style="color:' + BCOL(k) + '">' + BOL[k] + '</span>&nbsp;<span class="sub">· ' + cs.length + ' subcategorías</span></summary><ul class="sub" style="margin:0 0 10px;padding-left:18px">' + gs.map(function (g) { return '<li><b>' + esc(g) + '</b>: ' + cs.filter(function (c) { return c.categoria === g; }).map(function (c) { return esc(c.subcategoria) + (c.reparto ? " (con Pau por defecto)" : ""); }).join(", ") + '</li>'; }).join("") + '</ul></details>';
@@ -587,6 +587,7 @@ function cuerpo() {
   if (F.sh) {
     var p = parte(), nombres = QUI.concat(F.q && QUI.indexOf(F.q) < 0 && F.q !== "Solo yo" ? [F.q] : []);
     h += '<div class="shbox"><div class="lab" style="margin-top:0">¿Con quién?</div><div class="chips">' + nombres.map(function (q) { return '<button type="button" class="chip p" data-act="fq" data-q="' + esc(q) + '" aria-pressed="' + (F.q === q) + '">' + esc(q) + '</button>'; }).join("") + '</div><div class="two" style="margin-top:10px"><label class="lab" style="margin:0">Tu parte<input id="f-mi" inputmode="numeric" value="' + (p.t ? "$" + NF.format(p.mi) : "") + '"></label><label class="lab" style="margin:0"><span id="f-suL">Parte de ' + esc(F.q) + '</span><input id="f-su" inputmode="numeric" value="' + (p.t ? "$" + NF.format(p.su) : "") + '"></label></div><div class="chips" style="margin-top:8px"><button type="button" class="chip sm" data-act="mitad" aria-pressed="' + F.half + '">50 / 50</button></div></div>';
+    if (!F.id) h += '<label class="pq ya"><input type="checkbox" id="f-pag"' + (F.pag ? ' checked' : '') + '><span class="grow"><b>Ya me pagó su parte</b><span class="sub">Queda registrado como pagado y no aparece en «Te deben».</span></span></label>';
   }
   $("f-body").innerHTML = h;
 }
@@ -616,7 +617,10 @@ function guardar() {
   var msg = F.id ? "Cambios guardados." : "Guardado en " + (F.b === "via" ? "Viajes" : FL[F.b]) + ": " + peso(mi) + (pc ? " (" + q + debe(q) + peso(pc) + ")" : "") + ".";
   if (NAV.indexOf(ST.v) >= 0 && F.b !== "via") ST.v = F.b; else if (F.b === "via" && ST.v !== "est") ST.v = "via";
   var otra = !!F.otra;
-  cerrar(); put("gas", d); aprender(d, F); aviso(msg);
+  var pagoYa = !F.id && F.sh && F.pag && pc > 0;
+  cerrar(); put("gas", d);
+  if (pagoYa) put("ree", { id: nuevoId("r"), fecha: fecha, monto: pc, quien: q, gasto_id: d.id, medio: "Transferencia", nota: "Pagado al anotar" });
+  aprender(d, F); aviso(pagoYa ? msg.replace(/ \(.*\)\.$/, ".") + " " + q + " ya pagó su parte." : msg);
   if (otra) abrirForm(null);
 }
 /* cada comercio que clasificas queda como regla, para clasificar solo la próxima vez */
@@ -625,7 +629,7 @@ function aprender(d, F) {
   if (pat.length < 4 || pat === String(d.subcategoria).toUpperCase()) return;
   var ex = S.rul.filter(function (x) { return x.patron === pat; })[0];
   if (ex && ex.categoria === d.categoria && ex.subcategoria === d.subcategoria) return;
-  put("rul", { patron: pat, categoria: d.categoria, subcategoria: d.subcategoria, con_quien: d.por_cobrar > 0 ? d.con_quien : "", pct_mia: d.por_cobrar > 0 && d.total_clp ? Math.round(100 * d.mi_parte / d.total_clp) : "", nota: "Aprendida en la app" });
+  put("rul", { patron: pat, categoria: d.categoria, subcategoria: d.subcategoria, con_quien: "", pct_mia: "", nota: "Aprendida en la app" });
 }
 function sugerir(txt) {
   var F = ST.form; if (!F || F.id) return;
@@ -633,8 +637,18 @@ function sugerir(txt) {
   var r = S.rul.filter(function (x) { return u.indexOf(x.patron) >= 0 || (u.length >= 4 && x.patron.indexOf(u) === 0); }).sort(function (a, b) { return b.patron.length - a.patron.length; })[0];
   if (!r) return; var c = CI()[r.categoria + "|" + r.subcategoria]; if (!c || !BKEY[c.bolsillo] || BKEY[c.bolsillo] === "pcl") return;
   F.b = BKEY[c.bolsillo]; F.pcl = false; F.cat = r.categoria + "|" + r.subcategoria;
-  if (r.con_quien) { F.sh = true; F.q = r.con_quien; F.half = Math.abs(n0(r.pct_mia) - 50) < 1; if (!F.half) F.mi = Math.round(totalClp() * n0(r.pct_mia) / 100); }
+  var hc = histComp(u);
+  if (hc) { F.sh = true; F.q = hc.q; F.half = Math.abs(hc.pct - 50) < 1; if (!F.half) F.mi = Math.round(totalClp() * hc.pct / 100); }
+  else { F.sh = !!repDe(F.cat); F.half = F.sh; F.q = "Pau"; F.pag = false; }
   var com = $("f-com").value; cuerpo(); refrescaParte(); $("f-com").value = com;
+}
+/* lo compartido se propone solo si las últimas veces de ese mismo gasto fueron compartidas (al menos 3 de las últimas 5) */
+function histComp(u) {
+  var L = rows().filter(function (r) { return (r.raw.fuente || "App") === "App" && String(r.c || "").toUpperCase().replace(/\s+/g, " ").trim() === u; }).sort(function (a, b) { return a.f < b.f ? 1 : -1; }).slice(0, 5);
+  var sh = L.filter(function (r) { return r.pc > 0; });
+  if (L.length < 2 || sh.length * 2 <= L.length || (L.length >= 3 && sh.length < 3)) return null;
+  var cq = {}; sh.forEach(function (r) { cq[r.q] = (cq[r.q] || 0) + 1; }); var q = Object.keys(cq).sort(function (a, b) { return cq[b] - cq[a]; })[0];
+  return { q: q, pct: Math.round(100 * sh.reduce(function (t, r) { return t + r.mi; }, 0) / Math.max(1, sh.reduce(function (t, r) { return t + r.t; }, 0))) };
 }
 function cerrar() { $("sheet").hidden = true; $("sheet").innerHTML = ""; ST.form = null; }
 
@@ -665,21 +679,41 @@ function guardarIng() {
 
 /* ---------- importar desde Claude ---------- */
 function importar() {
-  var ls = ($("imp").value || "").split(/\n/).map(function (l) { return l.trim(); }).filter(function (l) { return /^[GIR]\|/.test(l); });
+  var ls = ($("imp").value || "").split(/\n/).map(function (l) { return l.trim(); }).filter(function (l) { return /^(G\+?|ER|[IRCEXK])\|/.test(l); });
+  var numS = function (x) { var v = num(x); return /^\s*-/.test(String(x || "")) ? -v : v; }, editados = 0, borrados = 0, concil = 0;
+  var gasId = function (id) { var o = nuevos.filter(function (n) { return n.t === "gas" && n.id === id; })[0]; return o ? o.d : S.gas.filter(function (g) { return String(g.id) === id; })[0]; };
   var ok = 0, mal = 0, dup = 0, nuevos = [];
   var enNuevos = function (t, fn) { return nuevos.some(function (o) { return o.t === t && fn(o.d); }); };
   ls.forEach(function (l) {
-    var p = l.split("|"), tipo = p[0];
+    var p = l.split("|"), tipo = p[0], forzar = tipo === "G+";
+    if (forzar) tipo = "G";
+    if (tipo === "C" || tipo === "E") {
+      var gx = gasId(p[1]); if (!gx) { mal++; return; }
+      var d3 = Object.assign({}, gx);
+      if (tipo === "C") { d3.conciliado = p[2] || hoy().slice(0, 7); concil++; }
+      else { for (var k = 2; k + 1 < p.length; k += 2) { var cmp = p[k]; if (["total", "total_clp", "mi_parte", "por_cobrar"].indexOf(cmp) >= 0) d3[cmp] = numS(p[k + 1]); else if (["comercio", "categoria", "subcategoria", "medio", "con_quien", "nota", "fecha", "evento", "conciliado"].indexOf(cmp) >= 0) d3[cmp] = p[k + 1]; } editados++; }
+      nuevos = nuevos.filter(function (n) { return !(n.t === "gas" && n.id === String(gx.id)); });
+      nuevos.push({ t: "gas", op: "put", id: String(gx.id), d: d3 }); return;
+    }
+    if (tipo === "ER") {
+      var rx = S.ree.filter(function (x) { return String(x.id) === p[1]; })[0]; if (!rx) { mal++; return; }
+      var r3 = Object.assign({}, rx); for (var k2 = 2; k2 + 1 < p.length; k2 += 2) { if (p[k2] === "monto") r3.monto = numS(p[k2 + 1]); else if (["gasto_id", "nota", "medio", "quien", "fecha"].indexOf(p[k2]) >= 0) r3[p[k2]] = p[k2 + 1]; }
+      nuevos.push({ t: "ree", op: "put", id: String(rx.id), d: r3 }); editados++; return;
+    }
+    if (tipo === "X") { var gb = gasId(p[1]); if (!gb) { mal++; return; } nuevos.push({ t: "gas", op: "del", id: String(gb.id) }); borrados++; return; }
+    if (tipo === "K") { if (p.length < 5) { mal++; return; } nuevos.push({ t: "con", op: "put", id: p[1] + "|" + p[2], d: { id: p[1] + "|" + p[2], periodo: p[1], medio: p[2], total_cartola: numS(p[3]), total_app: numS(p[4]), diferencia: numS(p[3]) - numS(p[4]), estado: "Conciliada", nota: p[5] || "" } }); return; }
     if (tipo === "G") {
       var ck = CI()[p[3] + "|" + p[4]], m = medios().indexOf(p[5]);
       if (p.length < 9 || !ck || m < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(p[1])) { mal++; return; }
-      var t = num(p[6]), usd = (p[11] || "").trim() === "USD", fechaMs = fdate(p[1]).getTime();
+      var t = numS(p[6]), usd = (p[11] || "").trim() === "USD", fechaMs = fdate(p[1]).getTime();
       var igual = function (g) { return n0(g.total_clp) === t && g.medio === p[5] && Math.abs(fdate(String(g.fecha).slice(0, 10)).getTime() - fechaMs) <= 3 * 864e5; };
       var ya = S.gas.filter(igual)[0];
-      if (ya || enNuevos("gas", igual)) { dup++; if (ya && !ya.conciliado) { var d2 = Object.assign({}, ya, { conciliado: p[1].slice(0, 7) }); nuevos.push({ t: "gas", op: "put", id: String(ya.id), d: d2 }); } return; }
+      if (!forzar && (ya || enNuevos("gas", igual))) { dup++; if (ya && !ya.conciliado) { var d2 = Object.assign({}, ya, { conciliado: p[1].slice(0, 7) }); nuevos.push({ t: "gas", op: "put", id: String(ya.id), d: d2 }); } return; }
       var pc = num(p[8]), q = "Solo yo";
       if (pc > 0) { q = (p[9] || "").trim(); if (!q || q === "Solo yo") q = ck.reparto ? "Pau" : "Otros"; }
-      nuevos.push({ t: "gas", op: "put", id: nuevoId("g"), d: { id: "", fecha: p[1], comercio: p[2], categoria: p[3], subcategoria: p[4], medio: p[5], moneda: usd ? "USD" : "CLP", total: usd ? numD(p[12]) : t, tc: usd ? numD(p[13]) : "", total_clp: t, mi_parte: num(p[7]), con_quien: q, por_cobrar: pc, evento: (p[10] || "").trim(), nota: "", fuente: "Cartola", conciliado: p[1].slice(0, 7) } });
+      var gid = nuevoId("g"), pg0 = (p[14] || "").trim();
+      if (pg0.indexOf("pagado") === 0 && pc > 0) nuevos.push({ t: "ree", op: "put", id: nuevoId("r"), d: { id: "", fecha: p[1], monto: pc, quien: q, gasto_id: gid, medio: pg0.split(":")[1] === "Hogar" ? "Compensación" : "Transferencia", nota: pg0.split(":")[1] === "Hogar" ? "Saldado en la app Hogar" : "Pagado al anotar" } });
+      nuevos.push({ t: "gas", op: "put", id: gid, d: { id: "", fecha: p[1], comercio: p[2], categoria: p[3], subcategoria: p[4], medio: p[5], moneda: usd ? "USD" : "CLP", total: usd ? numD(p[12]) : t, tc: usd ? numD(p[13]) : "", total_clp: t, mi_parte: numS(p[7]), con_quien: q, por_cobrar: pc, evento: (p[10] || "").trim(), nota: (p[15] || "").trim(), fuente: "Cartola", conciliado: p[1].slice(0, 7) } });
       ok++;
     } else if (tipo === "I") {
       if (p.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(p[1])) { mal++; return; }
@@ -689,12 +723,13 @@ function importar() {
     } else if (tipo === "R") {
       if (p.length < 4 || !/^\d{4}-\d{2}-\d{2}$/.test(p[1]) || !num(p[2])) { mal++; return; }
       var igR = function (x) { return n0(x.monto) === num(p[2]) && x.quien === p[3] && String(x.fecha).slice(0, 10) === p[1]; };
-      if (S.ree.some(igR) || enNuevos("ree", igR)) { dup++; return; }
-      nuevos.push({ t: "ree", op: "put", id: nuevoId("r"), d: { id: "", fecha: p[1], monto: num(p[2]), quien: p[3], gasto_id: "", medio: "Cuenta corriente / débito", nota: p[4] || "Importado de la cartola" } }); ok++;
+      if (!p[5] && (S.ree.some(igR) || enNuevos("ree", igR))) { dup++; return; }
+      nuevos.push({ t: "ree", op: "put", id: nuevoId("r"), d: { id: "", fecha: p[1], monto: num(p[2]), quien: p[3], gasto_id: (p[5] || "").trim(), medio: (p[6] || "").trim() || "Cuenta corriente / débito", nota: p[4] || "Importado de la cartola" } }); ok++;
     }
   });
-  nuevos.forEach(function (o) { o.d[LLAVE[o.t]] = o.id; aplicarLocal(o); cola.push(o); });
-  ST.impmsg = ok + " agregados, " + dup + " ya estaban anotados, " + mal + " con errores.";
+  nuevos.forEach(function (o) { if (o.d) o.d[LLAVE[o.t]] = o.id; aplicarLocal(o); cola.push(o); });
+  invalidar();
+  ST.impmsg = ok + " agregados, " + dup + " ya estaban anotados, " + editados + " corregidos, " + borrados + " borrados, " + concil + " marcados como conciliados, " + mal + " con errores.";
   guardarLocal(); render(); enviar();
 }
 
@@ -766,6 +801,7 @@ document.addEventListener("input", function (ev) {
   if (id === "f-com" && F && !F.ing) { var dl = $("coms"); if (dl && ev.target.value.length >= 2) { var u = ev.target.value.toUpperCase(), seen = {}, out = []; rows().forEach(function (r) { if (out.length < 8 && r.c && r.c.toUpperCase().indexOf(u) >= 0 && !seen[r.c]) { seen[r.c] = 1; out.push(r.c); } }); dl.innerHTML = out.map(function (c) { return '<option value="' + esc(c) + '">'; }).join(""); } }
 });
 document.addEventListener("change", function (ev) {
+  if (ev.target.id === "f-pag" && ST.form) { ST.form.pag = ev.target.checked; return; }
   if (ev.target.classList && ev.target.classList.contains("pk")) { var id0 = ev.target.dataset.id; if (ev.target.checked) ST.pick[id0] = true; else delete ST.pick[id0]; var dq = ev.target.closest("details"); ST.cobroAbierto = dq ? dq.dataset.q : null; var y2 = window.scrollY; render(); window.scrollTo(0, y2); return; }
   var F = ST.form;
   if (ev.target.id === "f-med" && F) { F.med = ev.target.value; var usd = medioMoneda(F.med) === "USD"; if (usd !== F.usd) { F.usd = usd; var e = $("f-monto"); e.value = ""; e.inputMode = usd ? "decimal" : "numeric"; e.placeholder = usd ? "US$ 0" : "$0"; } refrescaParte(); }
