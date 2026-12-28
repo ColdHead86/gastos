@@ -2,7 +2,7 @@
    Funciona sin señal: los cambios quedan en el celular y se envían solos al volver. */
 (function () {
 "use strict";
-var VERSION = "1.3.1";
+var VERSION = "1.3.2";
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 var NF = new Intl.NumberFormat("es-CL");
@@ -96,7 +96,7 @@ function agg(m) {
       if (b !== "via") a.dia.all[d] = (a.dia.all[d] || 0) + r.mi;
       if (r.mi > 0 && b !== "pcl") a.top[r.c] = (a.top[r.c] || 0) + r.mi;
     } else if (n === "Financiero") { a.fin += r.mi; a.dia.all[d] = (a.dia.all[d] || 0) + r.mi; }
-    else if (n === "Transferencia") a.ap += r.mi; else a.fuera += r.mi;
+    else if (n === "Transferencia") a.ap += r.mi; else { a.fuera += r.mi; if (/^Dividendo del dep/.test(r.s)) a.hip = (a.hip || 0) + r.mi; }
     if (b && n !== "Transferencia" && n !== "Fuera de consumo") {
       a.b[b] += r.mi; var ks = r.g + "|" + r.s; a.sub[ks] = (a.sub[ks] || 0) + r.mi;
       a.dia[b][d] = (a.dia[b][d] || 0) + r.mi; if (b === "pcl") a.npc++;
@@ -252,6 +252,8 @@ function render() {
   pintarSync();
   if (BOL[ST.v] && !(ST.v === "via" && ST.ev != null)) drawCurva("curva", ST.v);
   if (ST.v === "est") { drawCurva("curva", "all"); drawAnual(); }
+  /* el resumen para Patrimonio se rehace con cada cambio, no solo al sincronizar con Hogar */
+  if (AGG !== puente.de && S.gas.length && (HL() || !hcon())) { puente(); puente.de = AGG; }
 }
 function navBtn(k) { return '<button type="button" data-v="' + k + '" aria-current="' + (ST.v === k ? "page" : "false") + '">' + svg(k) + '<span>' + BOL[k] + '</span></button>'; }
 function mnav() { return '<div class="mnav"><button type="button" data-act="mm" data-d="-1" aria-label="Mes anterior"' + (ST.mes <= primerMes() ? " disabled" : "") + '>‹</button><b>' + esc(mesLab(ST.mes)) + '</b><button type="button" data-act="mm" data-d="1" aria-label="Mes siguiente"' + (ST.mes >= hoy().slice(0, 7) ? " disabled" : "") + '>›</button></div>'; }
@@ -1046,13 +1048,13 @@ function completoCard() {
   var o = '<section class="card" id="completo"><h2>Tu mes completo' + (H ? ", con Hogar" : "") + '</h2><p class="big">' + peso(tot) + '</p><p class="sub">Todo lo que te cuesta ' + esc(MES[+ST.mes.slice(5) - 1]) + ", separado según de dónde viene.</p>" +
     '<div class="split" aria-hidden="true">' + bw.map(function (v, i) { return v > 0 ? '<span style="width:' + (100 * v / bt) + "%;background:" + col[i] + '">' + (v / bt > .12 ? pct(v / bt) : "") + "</span>" : ""; }).join("") + "</div>";
   o += fila(col[0], "Solo tuyo", "Gastos", per) + fila(col[1], "Compartido con Pau, tu parte", "Salidas, Danko y otros" + (a.via ? ", viajes incluidos" : ""), a.comp) + fila(col[2], "La casa", H ? "Hogar: tu aporte " + peso(H.ap) + (H.carmen ? " y Carmen " + peso(H.carmen) : "") : "Neto de lo que pasó por tu cuenta corriente", a.ap);
-  o += '<div class="cm tot"><div class="grow">Ingresos</div><b class="num">' + (a.ing ? peso(a.ing) : "por anotar") + "</b></div>" + (a.ing ? '<div class="cm tot"><div class="grow"><b>' + (a.res >= 0 ? "Te queda" : "Te falta") + '</b><span class="sub">para invertir o ahorrar</span></div><b class="num">' + peso(Math.abs(a.res)) + "</b></div>" : "");
+  o += '<div class="cm tot"><div class="grow">Ingresos</div><b class="num">' + (a.ing ? peso(a.ing) : "por anotar") + "</b></div>" + (a.ing ? '<div class="cm tot"><div class="grow"><b>' + (a.res >= 0 ? "Te queda" : "Te falta") + '</b><span class="sub">' + (a.hip ? "antes del dividendo del departamento" : "para invertir o ahorrar") + '</span></div><b class="num">' + peso(Math.abs(a.res)) + "</b></div>" + (a.hip ? '<div class="cm tot"><div class="grow"><b>Para invertir o ahorrar</b><span class="sub">después del dividendo de ' + peso(a.hip) + '</span></div><b class="num">' + (a.res - a.hip < 0 ? "−" : "") + peso(Math.abs(a.res - a.hip)) + "</b></div>" : "") : "");
   if (h && ST.mes === hoy().slice(0, 7) && (h.net || h.netCur)) o += '<p class="nota">Aparte de tu gasto: ' + (h.net ? (h.net > 0 ? "Pau te debe <b>" : "le debes a Pau <b>") + peso(Math.abs(h.net)) + "</b> ahora" : "") + (h.net && h.netCur ? " y " : "") + (h.netCur ? peso(Math.abs(h.netCur)) + " " + (h.netCur > 0 ? "a tu favor" : "en contra") + " siguen en curso" : "") + ". No suma aquí, porque ya se descontó de tu parte.</p>";
   if (H) o += '<details class="more"><summary>Qué pagó la casa entre los dos: ' + peso(H.tot) + "</summary>" + Object.keys(H.sub).sort(function (x, y) { return H.sub[y] - H.sub[x]; }).map(function (k) { return '<div class="cm s"><div class="grow">' + esc(k) + '</div><span class="num">' + peso(H.sub[k]) + "</span></div>"; }).join("") + '<p class="sub" style="margin:8px 0">Tú aportas el ' + pct(H.ap / (H.apT || 1)) + " de la cuenta familiar (" + peso(H.ap) + " de " + peso(H.apT) + "). El arriendo y las cuentas que pagas directo ya están dentro de ese aporte.</p></details>";
   return o + "</section>";
 }
 /* resumen para Patrimonio: solo totales por mes, y solo en este celular */
-function puente() { var o = {}, m0 = hoy().slice(0, 7); for (var k = 0; k < 7; k++) { var m = addMes(m0, -k), a = aggC(m); if (a.cons > 0) o[m] = { gasto: Math.round(a.cons + a.fin - a.hp + a.ap), viajes: Math.round(a.via), casa: Math.round(a.ap), ing: Math.round(a.ing) }; } lsSet("gastos.resumen", JSON.stringify({ t: Date.now(), meses: o })); }
+function puente() { var o = {}, m0 = hoy().slice(0, 7); for (var k = 0; k < 7; k++) { var m = addMes(m0, -k), a = aggC(m); if (a.cons > 0) o[m] = { gasto: Math.round(a.cons + a.fin - a.hp + a.ap), viajes: Math.round(a.via), casa: Math.round(a.ap), ing: Math.round(a.ing), hip: Math.round(a.hip || 0) }; } lsSet("gastos.resumen", JSON.stringify({ t: Date.now(), meses: o })); }
 /* ---------- anotar una sola vez ---------- */
 function hGrupo(cat, f) { var F = ST.form; if (/^Viajes/.test(cat) || (F && F.b === "via")) { var v = hViaje(f || hoy()); if (v) return "viaje"; } return /\|Danko$/.test(cat) ? "danko" : /^Alimentación|^Transporte/.test(cat) ? "comp" : "otros"; }
 function hMov(id, d, F) {
