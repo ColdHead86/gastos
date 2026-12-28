@@ -2,7 +2,7 @@
    Funciona sin señal: los cambios quedan en el celular y se envían solos al volver. */
 (function () {
 "use strict";
-var VERSION = "1.2.0";
+var VERSION = "1.3.1";
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 var NF = new Intl.NumberFormat("es-CL");
@@ -582,7 +582,35 @@ function abrirForm(r, plantilla) {
   sheet.hidden = false; cuerpo(); refrescaParte();
   var hx0 = r && hid(r.id) && hdat() ? HG.movs.filter(function (y) { return y.id === hid(r.id); })[0] : null;
   if (hx0) { var av = document.createElement("p"); av.className = "hint"; av.style.margin = "8px 0 0"; av.textContent = hx0.paga === "pau" ? "Lo pagó y anotó Pau en Hogar: el monto y la fecha se cambian allá. Aquí puedes ajustar categoría y nota." : "También está en Hogar: si cambias el monto o la fecha, se actualiza en las dos apps."; $("f-monto").insertAdjacentElement("afterend", av); if (hx0.paga === "pau") { $("f-monto").readOnly = true; $("f-fecha").readOnly = true; var sw = document.querySelector("#f-body .sw"); if (sw) sw.hidden = true; } }
+  if (r) pagCampo(r, hx0);
   setTimeout(function () { if (!r) { var i = $("f-monto"); if (i) i.focus(); } }, 60);
+}
+/* al editar algo compartido: ¿ya se pagó? Se puede marcar o desmarcar sin borrar el gasto */
+function pagEstado(r, x) {
+  if (x) return hLista(x);
+  return !estado(r.q).pend.some(function (c) { return String(c.r.id) === String(r.id); });
+}
+function pagCampo(r, x) {
+  if (!x) { var en = enlaces().g[r.id]; if (en) x = en; }
+  var L = HL(), l = x && L ? L.liqDe(L.byId(x.id)) : null, mio = x && x.paga === "pau"; if (!mio && !(r.pc > 0)) return; if (x && (!hcon() || !L || L.dankoViejo(x) || !Math.round(L.debe(x)))) return;
+  var ya = pagEstado(r, x), F = ST.form, propio = S.ree.some(function (p) { return String(p.gasto_id) === String(r.id); }); F.pag0 = ya; F.pagX = x ? x.id : "";
+  var q = mio ? "Ya le transferí mi parte a Pau" : "Ya me pagó su parte", nq = l ? l.movIds.filter(L.byId).length - 1 : 0, n = nq > 0 ? "Está en una transferencia con " + (nq === 1 ? "otro gasto" : "otros " + nq + " gastos") + ". Si lo desmarcas, solo este vuelve a pendiente." : x ? "Vale en las dos apps." : ya && !propio ? "Se pagó con un abono general de " + r.q + ": se corrige en ese abono, en Estadísticas." : "Desmárcalo si se marcó sin querer.";
+  var w = document.createElement("div"); w.innerHTML = '<label class="pq ya"><input type="checkbox" id="f-pag2"' + (ya ? " checked" : "") + (!x && ya && !propio ? " disabled" : "") + '><span class="grow"><b>' + esc(q) + '</b><span class="sub">' + esc(n) + "</span></span></label>"; $("f-body").insertAdjacentElement("afterend", w);
+}
+/* aplica el cambio; devuelve el texto para el aviso */
+function pagCambiar(id, xid, ya, q, monto, fecha) {
+  if (!xid) {
+    if (ya) put("ree", { id: nuevoId("r"), fecha: hoy(), monto: monto, quien: q, gasto_id: id, medio: "Transferencia", nota: "Marcado al editar" });
+    else S.ree.filter(function (p) { return String(p.gasto_id) === String(id); }).forEach(function (p) { del("ree", p.id); });
+  } else {
+    var L = window.HogarLogica(JSON.parse(JSON.stringify(HG)), hoy()), x = L.byId(xid); if (!x) return "";
+    var a = JSON.stringify(L.S.liqs), l; if (ya) { if (L.liqDe(x)) return ""; L.addLiq("gasto", x.id, [x.id], L.montosUno(x, "uno")); } else L.sacarDeLiq(x);
+    var ops = [], v = {}; JSON.parse(a).forEach(function (y) { v[y.id] = JSON.stringify(y); });
+    L.S.liqs.forEach(function (y) { if (v[y.id] !== JSON.stringify(y)) ops.push({ t: "liq", op: "put", id: y.id, d: y }); delete v[y.id]; });
+    Object.keys(v).forEach(function (k) { ops.push({ t: "liq", op: "del", id: k }); });
+    hop(ops.concat([{ t: "mov", op: "put", id: x.id, d: x }]));
+  }
+  return ya ? " Quedó como pagado." : " Volvió a quedar pendiente.";
 }
 function parte() { var F = ST.form, t = totalClp(); var mi = F.half ? Math.round(t / 2) : Math.min(t, Math.max(0, F.mi)); return { t: t, mi: mi, su: t - mi }; }
 function resumenComp() { var F = ST.form, p = parte(); return F.sh && p.t ? "Tu parte " + peso(p.mi) + " · " + F.q + debe(F.q) + peso(p.su) : "Se anota tu parte y lo que te deben"; }
@@ -598,7 +626,7 @@ function cuerpo() {
   if (F.sh) {
     var p = parte(), nombres = QUI.concat(F.q && QUI.indexOf(F.q) < 0 && F.q !== "Solo yo" ? [F.q] : []);
     h += '<div class="shbox"><div class="lab" style="margin-top:0">¿Con quién?</div><div class="chips">' + nombres.map(function (q) { return '<button type="button" class="chip p" data-act="fq" data-q="' + esc(q) + '" aria-pressed="' + (F.q === q) + '">' + esc(q) + '</button>'; }).join("") + '</div><div class="two" style="margin-top:10px"><label class="lab" style="margin:0">Tu parte<input id="f-mi" inputmode="numeric" value="' + (p.t ? "$" + NF.format(p.mi) : "") + '"></label><label class="lab" style="margin:0"><span id="f-suL">Parte de ' + esc(F.q) + '</span><input id="f-su" inputmode="numeric" value="' + (p.t ? "$" + NF.format(p.su) : "") + '"></label></div><div class="chips" style="margin-top:8px"><button type="button" class="chip sm" data-act="mitad" aria-pressed="' + F.half + '">50 / 50</button></div></div>';
-    if (!F.id && F.q === "Pau" && hdat() && hcon()) { var hg = F.hg || hGrupo(F.cat); h += '<label class="pq ya"><input type="checkbox" id="f-hog"' + (F.hog !== false ? ' checked' : '') + '><span class="grow"><b>Anotar también en Hogar</b><span class="sub">Pau lo ve allá y no lo anotas dos veces.</span></span></label>' + (F.hog !== false ? '<div class="chips" style="margin:2px 0 6px">' + ["comp", "danko", "otros"].map(function (k) { return '<button type="button" class="chip sm" data-act="hg" data-g="' + k + '" aria-pressed="' + (hg === k) + '">' + HGN[k] + '</button>'; }).join("") + '</div>' : ''); }
+    if (!F.id && F.q === "Pau" && hdat() && hcon()) { var hf = ($("f-fecha") || {}).value || hoy(), hv = hViaje(hf), hg = F.hg || hGrupo(F.cat, hf); h += '<label class="pq ya"><input type="checkbox" id="f-hog"' + (F.hog !== false ? ' checked' : '') + '><span class="grow"><b>Anotar también en Hogar</b><span class="sub">Pau lo ve allá y no lo anotas dos veces.</span></span></label>' + (F.hog !== false ? '<div class="chips" style="margin:2px 0 6px">' + (hv ? ["viaje"] : []).concat(["comp", "danko", "otros"]).map(function (k) { return '<button type="button" class="chip sm" data-act="hg" data-g="' + k + '" aria-pressed="' + (hg === k) + '">' + esc(k === "viaje" ? "Viaje: " + hv.nombre : HGN[k]) + '</button>'; }).join("") + '</div>' : ''); }
     if (!F.id) h += '<label class="pq ya"><input type="checkbox" id="f-pag"' + (F.pag ? ' checked' : '') + '><span class="grow"><b>Ya me pagó su parte</b><span class="sub">Queda registrado como pagado y no aparece en «Te deben».</span></span></label>';
   }
   $("f-body").innerHTML = h;
@@ -628,16 +656,17 @@ function guardar() {
   pref.medio = medio; ST.mes = fecha.slice(0, 7);
   var msg = F.id ? "Cambios guardados." : "Guardado en " + (F.b === "via" ? "Viajes" : FL[F.b]) + ": " + peso(mi) + (pc ? " (" + q + debe(q) + peso(pc) + ")" : "") + ".";
   if (NAV.indexOf(ST.v) >= 0 && F.b !== "via") ST.v = F.b; else if (F.b === "via" && ST.v !== "est") ST.v = "via";
-  var otra = !!F.otra;
+  var otra = !!F.otra, p2 = $("f-pag2"), cambiaPag = p2 && !p2.disabled && p2.checked !== F.pag0;
   var pagoYa = !F.id && F.sh && F.pag && pc > 0;
   var aHogar = !F.id && F.sh && F.q === "Pau" && pc > 0 && F.hog !== false && hdat() && hcon(), mid = "", extra = "";
   if (aHogar) { mid = Math.random().toString(36).slice(2, 10); d.id = "h-" + mid; }
   cerrar(); put("gas", d);
   if (F.id && hid(F.id)) extra = hEditar(d);
+  if (cambiaPag) extra = pagCambiar(d.id, F.pagX, p2.checked, q, pc, fecha);
   if (aHogar) {
-    var hx = hMov(mid, d, F), hops = [{ t: "mov", op: "put", id: mid, d: hx }];
+    var hx = hMov(mid, d, F); if (HL().esViaje(hx)) { d.evento = hEvento(hx); var cv = hCategoria(hx); if (!/^Viajes/.test(d.categoria)) { d.categoria = cv[0]; d.subcategoria = cv[1]; } put("gas", d); } var hops = [{ t: "mov", op: "put", id: mid, d: hx }];
     if (pagoYa) { var hl = { id: Math.random().toString(36).slice(2, 10), tipo: "gasto", clave: mid, fecha: fecha, movIds: [mid], montos: { pauAPablo: pc } }; hx.liqId = hl.id; hops.unshift({ t: "liq", op: "put", id: hl.id, d: hl }); }
-    hop(hops); msg = msg.replace(/\.$/, "") + ". También quedó en Hogar, " + HGN[hx.cat] + ".";
+    hop(hops); msg = msg.replace(/\.$/, "") + ". También quedó en Hogar, " + (HL().esViaje(hx) ? "Viaje" : HGN[hx.cat]) + ".";
   } else if (pagoYa) put("ree", { id: nuevoId("r"), fecha: fecha, monto: pc, quien: q, gasto_id: d.id, medio: "Transferencia", nota: "Pagado al anotar" });
   aprender(d, F); aviso(pagoYa ? msg.replace(/ \([^)]*\)/, "") + " " + q + " ya pagó su parte." : msg + extra);
   if (otra) abrirForm(null);
@@ -902,12 +931,16 @@ function enlaces() {
   return HEc;
 }
 function hCategoria(x) {
+  if (HL().esViaje(x)) { var ru = HL().rubroDe(x); return ["Viajes y vacaciones", ru === "alojamiento" ? "Alojamiento" : ru === "transporte" ? "Pasajes" : "Comidas y actividades en viaje"]; }
   if (x.cat === "danko") return ["Casa y Danko", "Danko"];
   var u = String(x.nota || "").toUpperCase().replace(/\s+/g, " ").trim(), ok = function (r) { var c = CI()[r.categoria + "|" + r.subcategoria]; return c && NAV.concat("via").indexOf(BKEY[c.bolsillo]) >= 0; };
   if (u.length >= 4) { var r = S.rul.filter(function (y) { return ok(y) && (u.indexOf(y.patron) >= 0 || y.patron.indexOf(u) === 0); }).sort(function (a, b) { return b.patron.length - a.patron.length; })[0]; if (r) return [r.categoria, r.subcategoria]; }
   return x.cat === "comp" ? (x.tipo === "extra" ? ["Casa y Danko", "Casa y menaje"] : ["Alimentación", "Restaurantes y salidas"]) : x.tipo === "casa" ? ["Casa y Danko", "Casa y menaje"] : x.tipo === "evento" ? ["Ocio y cultura", "Cine y eventos"] : ["Regalos y vida social", "Celebraciones y eventos"];
 }
 /* cómo debe quedar en Gastos un movimiento de Hogar; null si no corresponde */
+function hEvento(x) { var L = HL(), v = L.esViaje(x) ? L.viajeById(L.viajeId(x)) : null; return v ? v.nombre + " " + v.desde.slice(0, 4) : ""; }
+/* viaje de Hogar que cubre esa fecha, para anotar directo ahí */
+function hViaje(f) { var L = HL(); return L ? L.viajesTodos().filter(function (v) { return f >= v.desde && f <= v.hasta; })[0] || null : null; }
 function hEsperado(x) {
   var L = HL(); if (!HGN[x.cat] || x.paga === "cf") return null;
   var mi = Math.round(L.parte(x, "pablo"));
@@ -922,8 +955,11 @@ function conciliar() {
     var e = hEsperado(x), g = E.m[x.id]; if (!e) return;
     if (!g) {
       if (x.fecha < HDESDE) return; var c = hCategoria(x);
-      put0("gas", { id: "h-" + x.id, fecha: e.fecha, comercio: x.nota || (HL().titulo(x) || HGN[x.cat]), categoria: c[0], subcategoria: c[1], medio: x.paga === "pau" ? "Transferencia" : medios()[0], moneda: "CLP", total: e.total, tc: "", total_clp: e.total_clp, mi_parte: e.mi_parte, con_quien: e.con_quien, por_cobrar: e.por_cobrar, evento: "", nota: x.paga === "pau" ? "Lo pagó Pau; es tu parte de " + peso(x.monto) : "", fuente: "Hogar", conciliado: "" });
+      put0("gas", { id: "h-" + x.id, fecha: e.fecha, comercio: x.nota || (HL().titulo(x) || HGN[x.cat]), categoria: c[0], subcategoria: c[1], medio: x.paga === "pau" ? "Transferencia" : medios()[0], moneda: "CLP", total: e.total, tc: "", total_clp: e.total_clp, mi_parte: e.mi_parte, con_quien: e.con_quien, por_cobrar: e.por_cobrar, evento: hEvento(x), nota: x.paga === "pau" ? "Lo pagó Pau; es tu parte de " + peso(x.monto) : "", fuente: "Hogar", conciliado: "" });
     } else if (hid(g.id) && !g.conciliado && g.moneda !== "USD") {
+      /* si en Hogar pasó a un viaje, o salió de uno, aquí cambia de bolsillo */
+      var ev = hEvento(x), eraV = HL().viajesTodos().some(function (v) { return g.evento === v.nombre + " " + v.desde.slice(0, 4); });
+      if (ev ? g.evento !== ev && (!g.evento || eraV) : eraV) { var cv = hCategoria(x); put0("gas", Object.assign({}, g, e, { evento: ev, categoria: cv[0], subcategoria: cv[1] })); return; }
       if (String(g.fecha).slice(0, 10) !== e.fecha || n0(g.total_clp) !== e.total_clp || n0(g.mi_parte) !== e.mi_parte || n0(g.por_cobrar) !== e.por_cobrar) put0("gas", Object.assign({}, g, e));
     }
   });
@@ -936,9 +972,15 @@ function conciliar() {
   var pagos = [];
   S.ree.forEach(function (p) { if (String(p.id).indexOf("rh-") !== 0) return; var gid = String(p.gasto_id), x = E.g[gid]; if (!S.gas.some(function (g) { return String(g.id) === gid; }) || (x && !hLista(x))) pagos.push({ t: "ree", op: "del", id: String(p.id) }); });
   pagos.forEach(function (o) { aplicarLocal(o); cola.push(o); });
+  /* si después cambió el monto, el pago se ajusta al total, sin perder lo ya registrado */
+  var previo = {}; S.ree.forEach(function (p) { if (String(p.id).indexOf("rh-") === 0) previo[String(p.id)] = n0(p.monto); });
+  S.gas.forEach(function (g) {
+    var k = "rh-" + g.id, x = E.g[g.id]; if (!(previo[k] > n0(g.por_cobrar)) || !x || !hLista(x)) return;
+    var p0 = S.ree.filter(function (p) { return String(p.id) === k; })[0], o0 = !(n0(g.por_cobrar) > 0) ? { t: "ree", op: "del", id: k } : { t: "ree", op: "put", id: k, d: Object.assign({}, p0, { monto: n0(g.por_cobrar) }) }; previo[k] = n0(g.por_cobrar); pagos.push(o0); aplicarLocal(o0); cola.push(o0);
+  });
   estado("Pau").pend.forEach(function (c) {
     var x = E.g[c.r.id]; if (!x || !hLista(x)) return; var l = HG.liqs.filter(function (q) { return q.id === x.liqId || (q.movIds && q.movIds.indexOf(x.id) >= 0); })[0];
-    var o = { t: "ree", op: "put", id: "rh-" + c.r.id, d: { id: "rh-" + c.r.id, fecha: l ? l.fecha : hoy(), monto: c.falta, quien: "Pau", gasto_id: c.r.id, medio: "Compensación", nota: "Transferido según Hogar" } };
+    var o = { t: "ree", op: "put", id: "rh-" + c.r.id, d: { id: "rh-" + c.r.id, fecha: l ? l.fecha : hoy(), monto: c.falta + (previo["rh-" + c.r.id] || 0), quien: "Pau", gasto_id: c.r.id, medio: "Compensación", nota: "Transferido según Hogar" } };
     pagos.push(o); aplicarLocal(o); cola.push(o);
   });
   if (nuevos.length || pagos.length) { HEc = null; guardarLocal(); enviar(); }
@@ -976,7 +1018,7 @@ function hCobro() {
 /* ---------- «¿Ya te pagaron?»: la app pregunta, para que no dependa de acordarse ---------- */
 function preguntas() {
   var out = [], h = hPend(), po = pref.pos || {}, d = hoy(), dia = +d.slice(8);
-  if (h && hcon()) h.due.forEach(function (x) { if (!hBoton(x.k) || (x.k === "otros" && !x.old && dia < 25) || (po[x.k] && po[x.k] > d)) return; out.push({ k: x.k, r: Math.round(x.r), q: "Pau", t: x.t }); });
+  if (h && hcon()) h.due.forEach(function (x) { if (!hBoton(x.k) || x.espera || (po[x.k] && po[x.k] > d)) return; out.push({ k: x.k, r: Math.round(x.r), q: "Pau", t: x.t }); });
   personas().forEach(function (q) {
     if (q === "Pau" && h) return; var p = estado(q).pend; if (!p.length) return; var k = "q:" + q; if (po[k] && po[k] > d) return;
     if (Math.round((fdate(d) - fdate(p[0].r.f)) / 864e5) < 3) return; out.push({ k: k, r: p.reduce(function (s, c) { return s + c.falta; }, 0), q: q, t: p.length === 1 ? p[0].r.c || p[0].r.s : p.length + " gastos, desde el " + (+p[0].r.f.slice(8)) + " " + MES[+p[0].r.f.slice(5, 7) - 1].slice(0, 3) });
@@ -1012,10 +1054,11 @@ function completoCard() {
 /* resumen para Patrimonio: solo totales por mes, y solo en este celular */
 function puente() { var o = {}, m0 = hoy().slice(0, 7); for (var k = 0; k < 7; k++) { var m = addMes(m0, -k), a = aggC(m); if (a.cons > 0) o[m] = { gasto: Math.round(a.cons + a.fin - a.hp + a.ap), viajes: Math.round(a.via), casa: Math.round(a.ap), ing: Math.round(a.ing) }; } lsSet("gastos.resumen", JSON.stringify({ t: Date.now(), meses: o })); }
 /* ---------- anotar una sola vez ---------- */
-function hGrupo(cat) { return /\|Danko$/.test(cat) ? "danko" : /^Alimentación|^Transporte/.test(cat) ? "comp" : "otros"; }
+function hGrupo(cat, f) { var F = ST.form; if (/^Viajes/.test(cat) || (F && F.b === "via")) { var v = hViaje(f || hoy()); if (v) return "viaje"; } return /\|Danko$/.test(cat) ? "danko" : /^Alimentación|^Transporte/.test(cat) ? "comp" : "otros"; }
 function hMov(id, d, F) {
-  var c = F.hg || hGrupo(F.cat), x = { id: id, fecha: d.fecha, cat: c, monto: d.total_clp, paga: "pablo", nota: d.comercio };
+  var vj = hViaje(d.fecha), c = F.hg || hGrupo(F.cat, d.fecha), esV = c === "viaje"; if (esV) c = "otros"; var x = { id: id, fecha: d.fecha, cat: c, monto: d.total_clp, paga: "pablo", nota: d.comercio };
   if (c === "comp") x.tipo = "salida"; if (c === "otros") x.tipo = d.categoria === "Casa y Danko" ? "casa" : /Conciertos|Cine|Celebraciones/.test(d.subcategoria) ? "evento" : "otro";
+  if (esV && vj) x.tipo = vj.id + "/" + (/Alojamiento/.test(d.subcategoria) ? "alojamiento" : /Pasajes|Combustible|^Transporte/.test(d.categoria + d.subcategoria) ? "transporte" : /Supermercado/.test(d.subcategoria) ? "supermercado" : "comida");
   if (c !== "danko" || Math.abs(d.mi_parte - d.por_cobrar) > 1) x.partes = { pablo: d.mi_parte, pau: d.por_cobrar };
   return x;
 }
@@ -1030,7 +1073,7 @@ function hEditar(d) {
 function borrarGas(id) {
   var g = S.gas.filter(function (x) { return String(x.id) === String(id); })[0]; if (!g) return false;
   var x = hid(id) && hdat() ? HG.movs.filter(function (y) { return y.id === hid(id); })[0] : null;
-  if (x && (x.paga === "pau" || hLista(x))) { aviso(x.paga === "pau" ? "Este gasto lo pagó Pau: se borra desde Hogar." : "Ya está transferido en Hogar: primero deshaz la transferencia allá."); return false; }
+  if (x && (x.paga === "pau" || hLista(x))) { aviso(x.paga === "pau" ? "Este gasto lo pagó Pau: se borra desde Hogar." : "Ya está transferido: primero desmarca que está pagado y guarda."); return false; }
   if (x && !hcon()) { aviso("Sin conexión con Hogar no se puede borrar."); return false; }
   undo = { t: "gas", d: g, h: x ? JSON.parse(JSON.stringify(x)) : null }; if (ST.form) cerrar();
   del("gas", id); if (x) hop([{ t: "mov", op: "del", id: x.id }]); return x ? "hogar" : "solo";
