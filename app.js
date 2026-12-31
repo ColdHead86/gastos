@@ -2,7 +2,7 @@
    Funciona sin señal: los cambios quedan en el celular y se envían solos al volver. */
 (function () {
 "use strict";
-var VERSION = "1.3.2";
+var VERSION = "1.4.0";
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 var NF = new Intl.NumberFormat("es-CL");
@@ -251,7 +251,7 @@ function render() {
   $("view").innerHTML = ST.v === "est" ? vEst() : ST.v === "aju" ? vAju() : ST.v === "via" && ST.ev != null ? vEvento(ST.ev) : vBol(ST.v);
   pintarSync();
   if (BOL[ST.v] && !(ST.v === "via" && ST.ev != null)) drawCurva("curva", ST.v);
-  if (ST.v === "est") { drawCurva("curva", "all"); drawAnual(); }
+  if (ST.v === "est") { if (ST.et === "hist") drawHist(); else if (ST.et !== "anio") drawCurva("curva", "all"); }
   /* el resumen para Patrimonio se rehace con cada cambio, no solo al sincronizar con Hogar */
   if (AGG !== puente.de && S.gas.length && (HL() || !hcon())) { puente(); puente.de = AGG; }
 }
@@ -311,8 +311,110 @@ function atajos(b) {
   return top.length ? '<div class="atajos" aria-label="Atajos">' + top.map(function (x) { return '<button type="button" class="atajo" data-act="atajo" data-id="' + esc(x.r.id) + '"><b>+ ' + esc(x.r.c || x.r.s) + '</b><span>' + esc(x.r.s) + ' · ' + peso(x.r.t) + '</span></button>'; }).join("") + '</div>' : "";
 }
 function vEst() {
+  var et = ST.et || "mes";
+  return vacio() + '<div class="tabs2 t3" role="group" aria-label="Vista">' + [["mes", "Este mes"], ["hist", "Historial"], ["anio", "Tu año"]].map(function (x) { return '<button type="button" data-act="et" data-k="' + x[0] + '" aria-pressed="' + (et === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" + (!S.gas.length ? "" : et === "hist" ? vHist() : et === "anio" ? vAnio() : vMes());
+}
+function suma(L, f) { return L.reduce(function (s, x) { return s + (f(x) || 0); }, 0); }
+function linea(t, v, cls) { return '<div class="kvl' + (cls ? " " + cls : "") + '"><span>' + t + '</span><b class="num">' + v + "</b></div>"; }
+/* lo que queda del mes después de todo, incluido el dividendo del departamento; sin sueldo anotado no hay cálculo */
+function conSueldo(a) { return a.ing > 1000000; }
+function queda(a) { return a.res - (a.hip || 0); }
+
+/* ---------- Historial: doce meses, qué cambió y cuánto quedó ---------- */
+function mesesHist() { var m0 = hoy().slice(0, 7), p = primerMes(), L = []; for (var k = 11; k >= 0; k--) { var m = addMes(m0, -k); if (m >= p) L.push(m); } return L; }
+function valB(a, k) { return k === "all" ? ALL.reduce(function (s, x) { return s + Math.max(0, a.b[x]); }, 0) : a.b[k]; }
+function vHist() {
+  var ms = mesesHist(), hm = hoy().slice(0, 7), cer = ms.filter(function (m) { return m < hm; }), b = ST.hb || "all", sel = ms.indexOf(ST.hm) >= 0 ? ST.hm : cer[cer.length - 1] || hm;
+  var av = cer.length ? suma(cer, function (m) { return valB(aggC(m), b); }) / cer.length : 0;
+  var h = '<div class="chips hs">' + ["all"].concat(ALL).map(function (k) { return '<button type="button" class="chip" data-act="hb" data-k="' + k + '" aria-pressed="' + (b === k) + '">' + (k === "all" ? "Todo" : '<i style="background:' + BCOL(k) + '"></i>' + BOL[k]) + "</button>"; }).join("") + "</div>";
+  var x = aggC(sel);
+  h += '<section class="card"><h2>' + (b === "all" ? "Gastas " + peso(Math.round(av)) + " al mes, con viajes y sin la casa" : BOL[b] + ": " + peso(Math.round(av)) + " al mes") + '</h2><p class="sub">Promedio de ' + cer.length + (cer.length === 1 ? " mes cerrado" : " meses cerrados") + ', en línea punteada. Toca un mes para ver su detalle.</p><div class="fig" id="hist1" style="height:230px"></div>';
+  h += '<div class="det"><b>' + esc(mesLab(sel)) + (sel === hm ? " · en curso" : "") + "</b>" + (b === "all" ? ALL.filter(function (k) { return Math.round(x.b[k]); }).map(function (k) { return linea('<i style="background:' + BCOL(k) + '"></i>' + BOL[k], peso(x.b[k])); }).join("") + linea("Total", peso(suma(ALL, function (k) { return x.b[k]; })), "tot") + linea("La casa", peso(x.ap)) :
+    Object.keys(x.sub).filter(function (k) { var c = CI()[k]; return c && BKEY[c.bolsillo] === b && Math.round(x.sub[k]); }).sort(function (p, q) { return x.sub[q] - x.sub[p]; }).slice(0, 6).map(function (k) { return linea(esc(sNom(k)), peso(x.sub[k])); }).join("") + linea("Total", peso(x.b[b]), "tot")) +
+    '<button type="button" class="btn g sm" data-act="vermes" data-k="' + sel + '" style="margin-top:8px">Ver este mes completo</button></div></section>';
+  var con = cer.filter(function (m) { return conSueldo(aggC(m)); });
+  if (con.length > 1) {
+    var qa = suma(con, function (m) { return queda(aggC(m)); }) / con.length, neg = con.filter(function (m) { return queda(aggC(m)) < 0; }).length;
+    h += '<section class="card"><h2>Te quedan ' + peso(Math.round(qa)) + ' al mes para ahorrar</h2><p class="sub">Ingresos menos tu gasto, los viajes, la casa y el dividendo del departamento. ' + (neg ? "En " + neg + " de " + con.length + " meses gastaste más de lo que entró." : "Todos los meses terminaron a favor.") + '</p><div class="fig" id="hist2" style="height:190px"></div><div class="det"><b>' + esc(mesLab(sel)) + "</b>" + (conSueldo(x) ? linea("Ingresos", peso(x.ing)) + linea("Tu gasto y viajes", "−" + peso(x.cons + x.fin - x.hp)) + linea("La casa", "−" + peso(x.ap)) + (x.hip ? linea("Dividendo del departamento", "−" + peso(x.hip)) : "") + linea(queda(x) >= 0 ? "Quedó" : "Faltó", peso(Math.abs(queda(x))), "tot") : '<p class="sub">Falta anotar el sueldo de este mes, así que no se puede calcular.</p>') + "</div></section>";
+  }
+  if (cer.length >= 6) {
+    var r3 = cer.slice(-3), a3 = cer.slice(-6, -3), D = {};
+    r3.concat(a3).forEach(function (m) { var a = aggC(m), sg = r3.indexOf(m) >= 0 ? 1 : 0; Object.keys(a.sub).forEach(function (k) { var c = CI()[k]; if (!c || BKEY[c.bolsillo] === "via" || BKEY[c.bolsillo] === "pcl" || c.naturaleza === "Financiero") return; D[k] = D[k] || [0, 0]; D[k][sg] += a.sub[k] / 3; }); });
+    var L = Object.keys(D).map(function (k) { return { k: k, a: D[k][0], n: D[k][1], d: D[k][1] - D[k][0] }; }), up = L.filter(function (o) { return o.d > 8000; }).sort(function (p, q) { return q.d - p.d; }).slice(0, 3), dn = L.filter(function (o) { return o.d < -8000; }).sort(function (p, q) { return p.d - q.d; }).slice(0, 3);
+    var rg = function (q) { return MES[+q[0].slice(5) - 1] + " a " + MES[+q[2].slice(5) - 1]; }, fl = function (o) { return '<div class="cm"><div class="grow"><b>' + esc(sNom(o.k)) + '</b><span class="sub">de ' + peso(Math.round(o.a)) + " a " + peso(Math.round(o.n)) + ' al mes</span></div><b class="num ' + (o.d > 0 ? "up" : "dn") + '">' + (o.d > 0 ? "+" : "") + peso(Math.round(o.d)) + "</b></div>"; };
+    if (up.length || dn.length) h += '<section class="card"><h2>Qué cambió</h2><p class="sub">Promedio mensual de ' + rg(r3) + " frente a " + rg(a3) + ", sin viajes.</p>" + (up.length ? '<p class="sec">Subió</p>' + up.map(fl).join("") : "") + (dn.length ? '<p class="sec">Bajó</p>' + dn.map(fl).join("") : "") + "</section>";
+  }
+  h += '<section class="card"><details class="more"><summary>Ver los meses en una tabla</summary><div class="scroll"><table class="tbl"><thead><tr><th>Mes</th><th>Tu gasto</th><th>Viajes</th><th>La casa</th><th>Quedó</th></tr></thead><tbody>' + ms.slice().reverse().map(function (m) { var a = aggC(m), k = function (v) { return v ? corto(v) : "—"; }; return "<tr><td>" + MES[+m.slice(5) - 1].slice(0, 3) + " " + m.slice(2, 4) + "</td><td>" + k(a.corr) + "</td><td>" + k(a.via) + "</td><td>" + k(a.ap) + "</td><td>" + (conSueldo(a) ? corto(queda(a)) : "—") + "</td></tr>"; }).join("") + "</tbody></table></div></details></section>";
+  return h;
+}
+/* barras por mes, apiladas o con signo; cada columna es un botón */
+function barrasMes(id, D, av) {
+  obs(id, function (s, W, H) {
+    var pos = function (d) { return suma(d.seg, function (g) { return Math.max(0, g[1]); }); }, ne = function (d) { return -suma(d.seg, function (g) { return Math.min(0, g[1]); }); };
+    var hi = Math.max.apply(null, [1, av || 0].concat(D.map(pos))) * 1.06, lo = Math.max.apply(null, [0].concat(D.map(ne))) * 1.06, L = 46, T = 8, Bt = 24, bw = (W - L - 4) / D.length, sc = (H - T - Bt) / (hi + lo), y = function (v) { return T + (hi - v) * sc; };
+    var paso = [1e5, 2e5, 25e4, 5e5, 1e6, 2e6, 5e6].filter(function (p) { return (hi + lo) / p <= 5; })[0] || 1e7, g = "", bt = "";
+    for (var v = -Math.floor(lo / paso) * paso; v <= hi; v += paso) g += '<line x1="' + L + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"' + (v ? "" : ' stroke-width="1.6"') + '/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" font-size="11.5" text-anchor="end" fill="var(--muted)">' + (v ? corto(v).replace("$", "") : "0") + "</text>";
+    D.forEach(function (d, i) {
+      var x0 = L + i * bw + bw * .16, w = bw * .68, up = 0;
+      if (d.on) g += '<rect x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - T - Bt) + '" rx="6" fill="var(--sunk)"/>';
+      d.seg.forEach(function (q) { if (!q[1]) return; var a = q[1] > 0 ? up + q[1] : 0, z = q[1] > 0 ? up : q[1]; g += '<rect x="' + x0.toFixed(1) + '" y="' + y(a).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, y(z) - y(a)).toFixed(1) + '" fill="' + q[0] + '" fill-opacity="' + (d.curso ? .5 : 1) + '"/>'; if (q[1] > 0) up += q[1]; });
+      g += '<text x="' + (L + i * bw + bw / 2) + '" y="' + (H - 7) + '" font-size="11.5" text-anchor="middle" fill="var(--' + (d.on ? "ink" : "muted") + ')" font-weight="' + (d.on ? 800 : 400) + '">' + MES[+d.m.slice(5) - 1].slice(0, 1).toUpperCase() + "</text>";
+      bt += '<button type="button" class="colb" data-act="hm" data-k="' + d.m + '" aria-pressed="' + !!d.on + '" aria-label="' + esc(mesLab(d.m) + ": " + peso(suma(d.seg, function (q) { return q[1]; }))) + '" style="left:' + (L + i * bw) + "px;width:" + bw + 'px"></button>';
+    });
+    if (av) g += '<line x1="' + L + '" x2="' + W + '" y1="' + y(av) + '" y2="' + y(av) + '" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="5 4"/>';
+    s.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" aria-hidden="true">' + g + "</svg>" + bt;
+  });
+}
+function drawHist() {
+  var ms = mesesHist(), hm = hoy().slice(0, 7), cer = ms.filter(function (m) { return m < hm; }), b = ST.hb || "all", sel = ms.indexOf(ST.hm) >= 0 ? ST.hm : cer[cer.length - 1] || hm;
+  barrasMes("hist1", ms.map(function (m) { var a = aggC(m); return { m: m, on: m === sel, curso: m === hm, seg: (b === "all" ? ALL : [b]).map(function (k) { return [BCOL(k), Math.max(0, a.b[k])]; }) }; }), cer.length ? suma(cer, function (m) { return valB(aggC(m), b); }) / cer.length : 0);
+  barrasMes("hist2", ms.map(function (m) { var a = aggC(m), q = conSueldo(a) ? queda(a) : 0; return { m: m, on: m === sel, curso: m === hm, seg: [[q < 0 ? "var(--neg)" : "var(--com)", q]] }; }), 0);
+}
+
+/* ---------- Tu año: el balance completo, y qué ajustar para el siguiente ---------- */
+function vAnio() {
+  var hm = hoy().slice(0, 7), y1 = +hm.slice(0, 4), y0 = +primerMes().slice(0, 4), ys = []; for (var q = y1; q >= y0; q--) ys.push(String(q));
+  /* en enero se parte mostrando el año que recién terminó */
+  var y = ys.indexOf(ST.ay) >= 0 ? ST.ay : hm.slice(5) === "01" && ys.length > 1 ? ys[1] : ys[0], cur = y === String(y1), prev = String(+y - 1);
+  var mesesDe = function (yy) { var L = []; for (var k = 1; k <= 12; k++) { var m = yy + "-" + (k < 10 ? "0" : "") + k; if (m <= hm && aggC(m).n) L.push(m); } return L; }, ms = mesesDe(y), A = ms.map(aggC);
+  var h = ys.length > 1 ? '<div class="chips hs">' + ys.map(function (a) { return '<button type="button" class="chip" data-act="ay" data-k="' + a + '" aria-pressed="' + (a === y) + '">' + a + "</button>"; }).join("") + "</div>" : "";
+  if (!ms.length) return h + '<section class="card"><p class="sub">Todavía no hay gastos en ' + y + ".</p></section>";
+  var n = ms.length, yo = suma(A, function (a) { return a.cons + a.fin - a.hp; }), casa = suma(A, function (a) { return a.ap; }), via = suma(A, function (a) { return a.via; }), W = function (c, k, b) { return '<section class="wr ' + c + '"><p class="wr-k">' + k + "</p>" + b + "</section>"; }, big = function (v) { return '<b class="wr-big num">' + v + "</b>"; }, li = function (t) { return '<p class="wr-l">' + t + "</p>"; }, nt = function (t) { return '<p class="wr-n">' + t + "</p>"; };
+  var barras = function (L) { var mx = Math.max.apply(null, [1].concat(L.map(function (x) { return x[1]; }))); return '<div class="wr-bars">' + L.map(function (x) { return '<div class="wr-bar"><span>' + x[0] + '</span><i><em style="width:' + Math.max(0, 100 * x[1] / mx).toFixed(1) + '%"></em></i><b class="num">' + (x[2] || corto(x[1])) + "</b></div>"; }).join("") + "</div>"; }, top = function (L) { return '<ol class="wr-top">' + L.map(function (x) { return "<li><span>" + esc(x[0]) + '</span><b class="num">' + peso(x[1]) + "</b></li>"; }).join("") + "</ol>"; };
+  var pm = mesesDe(prev), PA = pm.map(aggC), yp = PA.length ? suma(PA, function (a) { return a.cons + a.fin - a.hp + a.ap; }) / PA.length : 0, prom1 = (yo + casa) / n;
+  h += W("wr1", cur ? "Tu año hasta hoy" : "Tu año", '<h2 class="wr-y">' + y + "</h2>" + li("Vivir te costó") + big(peso(yo + casa)) + li("en " + n + (n === 1 ? " mes" : " meses") + ": " + peso(Math.round(prom1)) + " al mes, con la casa y los viajes.") + '<div class="wr-g"><div><b class="num">' + peso(yo) + '</b><span>tu gasto y viajes</span></div><div><b class="num">' + peso(casa) + "</b><span>la casa</span></div></div>" + (yp ? nt((prom1 >= yp ? pct(prom1 / yp - 1) + " más" : pct(1 - prom1 / yp) + " menos") + " al mes que en " + prev + ".") : ""));
+  var C = A.filter(conSueldo), ing = suma(C, function (a) { return a.ing; });
+  if (C.length) {
+    var g1 = suma(C, function (a) { return a.cons + a.fin - a.hp; }), g2 = suma(C, function (a) { return a.ap; }), g3 = suma(C, function (a) { return a.hip || 0; }), q0 = ing - g1 - g2 - g3, sin = ms.filter(function (m) { return !conSueldo(aggC(m)); });
+    h += W("wr2", "De cada $100 que ganaste", big((q0 < 0 ? "−$" : "$") + Math.abs(Math.round(100 * q0 / ing))) + li((q0 >= 0 ? "quedaron para ahorrar: " : "faltaron: ") + peso(Math.abs(Math.round(q0 / C.length))) + " al mes.") + barras([["Tu gasto", g1, "$" + Math.round(100 * g1 / ing)], ["La casa", g2, "$" + Math.round(100 * g2 / ing)], ["Dividendo", g3, "$" + Math.round(100 * g3 / ing)], [q0 >= 0 ? "Quedó" : "Faltó", Math.abs(q0), "$" + Math.abs(Math.round(100 * q0 / ing))]]) + nt("Entraron " + peso(ing) + " en " + C.length + (C.length === 1 ? " mes." : " meses.") + (sin.length ? " No cuenta " + sin.map(function (m) { return MES[+m.slice(5) - 1]; }).join(", ") + ": falta anotar el sueldo." : "")));
+  }
+  var B = ALL.map(function (k) { return [BOL[k], suma(A, function (a) { return a.b[k]; })]; }).filter(function (x) { return x[1] > 0; }).sort(function (p, q) { return q[1] - p[1]; });
+  h += W("wr3", "En qué se fue", li("<b>" + B[0][0] + "</b> fue lo más grande: " + pct(B[0][1] / suma(B, function (x) { return x[1]; })) + " de tu gasto.") + barras(B));
+  var Sb = {}; A.forEach(function (a) { Object.keys(a.sub).forEach(function (k) { var c = CI()[k]; if (c && BKEY[c.bolsillo] !== "pcl") Sb[k] = (Sb[k] || 0) + a.sub[k]; }); });
+  var St = Object.keys(Sb).map(function (k) { return [k, Sb[k]]; }).sort(function (p, q) { return q[1] - p[1]; });
+  h += W("wr4", "Tus cinco categorías más grandes", top(St.slice(0, 5).map(function (x) { return [sNom(x[0]), x[1]]; })) + nt("Suman " + pct(suma(St.slice(0, 5), function (x) { return x[1]; }) / yo) + " de todo tu gasto."));
+  var mc = ms.filter(function (m) { return m < hm; });
+  if (mc.length >= 3) {
+    var o = mc.slice().sort(function (p, q) { return aggC(q).corr - aggC(p).corr; }), mx = aggC(o[0]).corr, mn = o[o.length - 1];
+    h += W("wr5", "Tus meses, sin viajes ni la casa", '<div class="wr-g"><div><b class="num">' + peso(mx) + "</b><span>el más caro: " + MES[+o[0].slice(5) - 1] + '</span></div><div><b class="num">' + peso(aggC(mn).corr) + "</b><span>el más liviano: " + MES[+mn.slice(5) - 1] + '</span></div></div><div class="wr-mm" aria-hidden="true">' + ms.map(function (m) { return '<span><i class="' + (m === o[0] ? "top" : "") + '" style="height:' + Math.max(3, 42 * aggC(m).corr / mx).toFixed(0) + 'px"></i><small>' + MES[+m.slice(5) - 1][0].toUpperCase() + "</small></span>"; }).join("") + "</div>");
+  }
+  var ev = {}; rows().forEach(function (r) { if (r.b === "via" && r.f.slice(0, 4) === y) { var k = r.e || "Otros viajes"; ev[k] = (ev[k] || 0) + r.mi; } });
+  var E0 = Object.keys(ev).map(function (k) { return [k, ev[k]]; }).filter(function (x) { return x[1] > 0; }).sort(function (p, q) { return q[1] - p[1]; });
+  if (E0.length) h += W("wr6", "Tus viajes y eventos", big(peso(via)) + li("tu parte, un " + pct(via / yo) + " de tu gasto.") + top(E0.slice(0, 4)));
+  var cp = suma(A, function (a) { return a.comp; }), ad = 0; rows().forEach(function (r) { if (r.f.slice(0, 4) === y && r.pc > 0) ad += r.pc; });
+  if (cp > 0) h += W("wr7", "Con otros", big(peso(cp)) + li("fue tu parte en gastos compartidos con Pau.") + nt("Además pusiste " + peso(ad) + " por otras personas, que se descuenta de tu gasto."));
+  var fj = suma(A, function (a) { return a.fijo; }), va = suma(A, function (a) { return a.vari; }), ne = suma(A, function (a) { return a.nec.Necesidad; }), de = suma(A, function (a) { return a.nec.Deseo; }), md = {}, mt = 0; A.forEach(function (a) { Object.keys(a.med).forEach(function (k) { md[k] = (md[k] || 0) + a.med[k]; mt += a.med[k]; }); });
+  h += W("wr8", "Cómo gastas", '<div class="wr-g"><div><b>' + pct(de / (ne + de || 1)) + "</b><span>fueron deseos</span></div><div><b>" + pct(ne / (ne + de || 1)) + "</b><span>necesidades</span></div><div><b>" + pct(va / (fj + va || 1)) + "</b><span>gasto variable</span></div><div><b>" + pct(suma(Object.keys(md).filter(function (k) { return /crédito/.test(k); }), function (k) { return md[k]; }) / (mt || 1)) + "</b><span>pagado con tarjeta de crédito</span></div></div>");
+  /* presupuesto contra lo real: la parte útil para decidir */
+  if (mc.length >= 3) {
+    var pr = 0, re = 0, X = S.cat.map(function (c) { var p = n0(c.presupuesto), k = c.categoria + "|" + c.subcategoria, v = suma(mc, function (m) { return aggC(m).sub[k] || 0; }) / mc.length; if (!(p > 0) || (c.naturaleza !== "Fijo" && c.naturaleza !== "Variable")) return null; pr += p; re += v; return { k: k, p: p, v: v, d: v - p }; }).filter(Boolean), so = X.filter(function (x) { return x.d >= 5000 && x.v >= x.p * 1.15; }).sort(function (p, q) { return q.d - p.d; }).slice(0, 6), mxs = Math.max.apply(null, [1].concat(so.map(function (x) { return x.v; })));
+    if (pr) h += '<section class="card"><h2>Para planificar ' + (cur ? y1 + 1 : +y + 1) + '</h2><p class="sub">Tu presupuesto actual suma <b>' + peso(pr) + "</b> al mes. En " + y + " esas mismas categorías costaron <b>" + peso(Math.round(re)) + "</b>" + (re > pr ? ", " + peso(Math.round(re - pr)) + " más" : "") + ".</p>" + (so.length ? '<p class="sec">Donde más lejos quedaste</p><div class="rows">' + so.map(function (x) { return '<div class="bar"><span class="n">' + esc(sNom(x.k)) + '</span><span class="a">' + peso(Math.round(x.v)) + '</span><span class="t"><i style="width:' + (100 * x.v / mxs).toFixed(1) + '%;background:var(--gus)"></i><u style="left:' + (100 * x.p / mxs).toFixed(1) + '%"></u></span><span class="sub" style="grid-column:1/-1">pasaste el presupuesto de ' + peso(x.p) + " en " + peso(Math.round(x.d)) + "</span></div>"; }).join("") + '</div><p class="sub" style="margin-top:10px">El promedio incluye compras puntuales, como un equipo. Si no se van a repetir, deja el presupuesto; si se repiten, súbelo o recorta. Se cambia en Ajustes › Bolsillos y categorías.</p>' : "") + "</section>";
+  }
+  return h;
+}
+function vMes() {
   var a = aggC(ST.mes), p = prom(ST.mes, function (x) { return x.corr; });
-  var h = vacio() + mnav() + preguntaCard() + completoCard() + cobroCard() + resumenCard() + '<section class="hero"><p class="k">Tu gasto corriente de ' + esc(MES[+ST.mes.slice(5) - 1]) + ', sin la casa</p><p class="big">' + peso(a.corr) + '</p><p class="vs">' + vsTxt(altura(ST.mes, "all"), a.corr) + '</p>' + (a.via ? '<span class="pau">Con viajes y eventos: ' + peso(a.corr + a.via) + '</span>' : '') + '<div class="fig" id="curva" role="img" aria-label="Gasto acumulado del mes contra tu ritmo normal"></div></section>';
+  var h = mnav() + preguntaCard() + completoCard() + cobroCard() + resumenCard() + '<section class="hero"><p class="k">Tu gasto corriente de ' + esc(MES[+ST.mes.slice(5) - 1]) + ', sin la casa</p><p class="big">' + peso(a.corr) + '</p><p class="vs">' + vsTxt(altura(ST.mes, "all"), a.corr) + '</p>' + (a.via ? '<span class="pau">Con viajes y eventos: ' + peso(a.corr + a.via) + '</span>' : '') + '<div class="fig" id="curva" role="img" aria-label="Gasto acumulado del mes contra tu ritmo normal"></div></section>';
   h += '<div class="tiles">' + ALL.map(function (k) { var v = a.b[k], pr = k === "pcl" ? null : prom(ST.mes, function (x) { return x.b[k]; }); return '<button type="button" class="tile" style="background:' + BCOL(k) + '" data-v="' + k + '"><span>' + BOL[k] + '</span><b>' + peso(v) + '</b><small>' + (k === "pcl" ? a.npc + " movimientos" : k !== "via" && ST.mes === hoy().slice(0, 7) && altura(ST.mes, k).n ? "normal al día " + (+hoy().slice(8)) + ": " + corto(altura(ST.mes, k).alt) : pr ? "promedio " + corto(pr) : "") + '</small></button>'; }).join("") + '</div>';
   h += repCard();
   var P = function (f) { return prom(ST.mes, f); };
@@ -320,9 +422,8 @@ function vEst() {
   h += '<section class="card"><h2>Resumen del mes</h2>' + (ST.mes === hoy().slice(0, 7) ? '<p class="sub" style="margin-bottom:6px">El mes va en curso: el promedio es de meses completos, así que la diferencia se achica a medida que avanza.</p>' : '') + '<div class="scroll"><table class="tbl"><thead><tr><th>Concepto</th><th>Mes</th><th>Prom. 3 m</th><th>Dif.</th></tr></thead><tbody>' + fila("Ingresos líquidos", "ing") + fila("Gasto corriente", "corr", 1) + fila("Viajes y eventos", "via") + fila("La casa (Hogar)", "ap") + fila("Resultado del mes", "res", 1) + '<tr><td>Tasa de ahorro</td><td>' + (a.tasa != null ? pct(a.tasa) : "—") + '</td><td>' + (P(function (x) { return x.tasa || 0; }) != null ? pct(P(function (x) { return x.tasa || 0; })) : "—") + '</td><td></td></tr></tbody></table></div><p class="sub" style="margin-top:8px">Gasto corriente incluye los costos del banco. Resultado = ingresos − gasto corriente − viajes − la casa: es lo que queda para invertir. «La casa» es tu aporte pactado en Hogar más tu mitad de Carmen; antes de octubre de 2026, lo que pasó por tu cuenta corriente.</p></section>';
   var ins = ingresos().filter(function (i) { return i.f.slice(0, 7) === ST.mes; }).sort(function (x, y) { return x.f < y.f ? 1 : -1; });
   h += '<section class="card"><h2>Ingresos del mes</h2>' + (ins.length ? ins.map(function (i) { return '<button type="button" class="who" data-act="eding" data-id="' + esc(i.id) + '"><span><b style="font-family:var(--f-b)">' + esc(i.fuente || "Ingreso") + '</b><br><span class="sub">' + esc(i.concepto || i.f) + '</span></span><b>' + peso(i.monto) + '</b></button>'; }).join("") : '<p class="sub">Aún no hay ingresos este mes.</p>') + '<button type="button" class="btn g" data-act="adding" style="width:100%;margin-top:10px">+ Anotar ingreso</button></section>';
-  h += '<section class="card"><h2>Tus bolsillos en 12 meses</h2><div class="fig" id="anual" style="height:220px" role="img" aria-label="Gasto por bolsillo e ingresos de los últimos 12 meses"></div><div class="legend">' + ALL.map(function (k) { return '<span><i style="background:' + BCOL(k) + '"></i>' + BOL[k] + '</span>'; }).join("") + '<span><i style="background:var(--ink);height:3px"></i>Ingresos</span></div></section>';
   var bar = function (xs) { var t = xs.reduce(function (s, x) { return s + Math.max(0, x[1]); }, 0) || 1; return '<div class="split">' + xs.filter(function (x) { return x[1] > 0; }).map(function (x) { return '<span style="width:' + (100 * x[1] / t) + '%;background:' + x[2] + '">' + (x[1] / t > .12 ? pct(x[1] / t) : "") + '</span>'; }).join("") + '</div><div class="legend">' + xs.map(function (x) { return '<span><i style="background:' + x[2] + '"></i>' + x[0] + ' ' + corto(x[1]) + '</span>'; }).join("") + '</div>'; };
-  h += '<section class="card"><h2>Fijo o variable</h2>' + bar([["Fijo", a.fijo, "#2A78D6"], ["Variable", a.vari, "#0B6E4F"]]) + '<h2 style="margin-top:16px">Necesidad o deseo</h2>' + bar([["Necesidad", a.nec.Necesidad, "#3B7A8C"], ["Deseo", a.nec.Deseo, "#B8406F"], ["Sin marcar", a.cons - a.nec.Necesidad - a.nec.Deseo, "#9AA0A6"]]) + '<p class="sub">«Sin marcar» son giros, transferencias sin detalle y lo sin clasificar. Incluye viajes y eventos.</p></section>';
+  h += '<section class="card"><details class="more"><summary>Fijo o variable, necesidad o deseo</summary><h2 style="margin-top:8px">Fijo o variable</h2>' + bar([["Fijo", a.fijo, "#2A78D6"], ["Variable", a.vari, "#0B6E4F"]]) + '<h2 style="margin-top:16px">Necesidad o deseo</h2>' + bar([["Necesidad", a.nec.Necesidad, "#3B7A8C"], ["Deseo", a.nec.Deseo, "#B8406F"], ["Sin marcar", a.cons - a.nec.Necesidad - a.nec.Deseo, "#9AA0A6"]]) + '<p class="sub">«Sin marcar» son giros, transferencias sin detalle y lo sin clasificar. Incluye viajes y eventos.</p></details></section>';
   var med = Object.keys(a.med).map(function (k) { return [k, a.med[k]]; }).sort(function (x, y) { return y[1] - x[1]; }), tm = med.reduce(function (s, x) { return s + x[1]; }, 0) || 1, tc = med.filter(function (x) { return /crédito/.test(x[0]); }).reduce(function (s, x) { return s + x[1]; }, 0);
   if (med.length) h += '<section class="card"><h2>Medios de pago</h2><p class="sub">' + pct(tc / tm) + ' con tarjeta de crédito, que suma puntos.</p><div class="rows" style="margin-top:8px">' + med.map(function (x) { return '<div class="bar"><span class="n">' + esc(x[0]) + '</span><span class="a">' + peso(x[1]) + '</span><span class="t"><i style="width:' + (100 * x[1] / med[0][1]).toFixed(1) + '%;background:var(--est)"></i></span></div>'; }).join("") + '</div></section>';
   var com = Object.keys(a.top).map(function (c) { return [c, a.top[c]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 8);
@@ -531,23 +632,6 @@ function drawCurva(id, b) {
     g += '<path d="' + path + "L" + x(fin).toFixed(1) + " " + y(0) + "L" + x(0) + " " + y(0) + 'Z" fill="currentColor" fill-opacity=".16"/><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>';
     g += '<circle cx="' + x(fin) + '" cy="' + y(acc) + '" r="5" fill="currentColor"/>';
     [1, 10, 20, n].forEach(function (d) { g += '<text x="' + x(d) + '" y="' + (H - 4) + '" font-size="12" text-anchor="middle" fill="currentColor" fill-opacity=".8">' + d + '</text>'; });
-    s.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + g + '</svg>';
-  });
-}
-function drawAnual() {
-  obs("anual", function (s, W, H) {
-    var ms = []; for (var k = 11; k >= 0; k--) ms.push(addMes(ST.mes, -k));
-    var as = ms.map(function (m) { var a = aggC(m); return { m: m, b: a.b, i: a.ing }; });
-    var top = Math.max.apply(null, [1].concat(as.map(function (a) { return Math.max(a.i, ALL.reduce(function (s2, k2) { return s2 + Math.max(0, a.b[k2]); }, 0)); }))) * 1.08, L = 34, Rr = 6, T = 8, B = 22, bw = (W - L - Rr) / 12;
-    var y = function (v) { return T + (H - T - B) * (1 - Math.max(0, v) / top); };
-    var g = ""; [0, top / 2.16, top / 1.08].forEach(function (v) { g += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 4) + '" y="' + (y(v) + 4) + '" font-size="11.5" text-anchor="end" fill="var(--muted)">' + (v ? Math.round(v / 1e5) / 10 + "M" : "0") + '</text>'; });
-    as.forEach(function (a, i) {
-      var x0 = L + i * bw + bw * .18, w = bw * .64, sel = a.m === ST.mes, base = 0;
-      ALL.forEach(function (k2) { var v = Math.max(0, a.b[k2]); if (!v) return; g += '<rect x="' + x0 + '" y="' + y(base + v) + '" width="' + w + '" height="' + (y(base) - y(base + v)) + '" fill="' + BCOL(k2) + '" fill-opacity="' + (sel ? 1 : .62) + '"/>'; base += v; });
-      if (W >= 380 || i % 2 === 0) g += '<text x="' + (x0 + w / 2) + '" y="' + (H - 6) + '" font-size="11.5" text-anchor="middle" fill="var(--' + (sel ? "ink" : "muted") + ')" font-weight="' + (sel ? 700 : 400) + '">' + MES[+a.m.slice(5) - 1].slice(0, 3) + '</text>';
-    });
-    var first = true, line = as.map(function (a, i) { if (!(a.i > 0)) return ""; var c = (first ? "M" : "L") + (L + i * bw + bw / 2).toFixed(1) + " " + y(a.i).toFixed(1); first = false; return c; }).join("");
-    g += '<path d="' + line + '" fill="none" stroke="var(--ink)" stroke-width="2"/>';
     s.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + g + '</svg>';
   });
 }
@@ -788,7 +872,7 @@ function aviso(t, u) { var el = $("toast"); el.innerHTML = '<span>' + esc(t) + '
 /* ---------- eventos ---------- */
 document.addEventListener("click", function (ev) {
   var t = ev.target.closest("button"); if (!t) return; var a = t.dataset.act;
-  if (t.dataset.v && !a) { ST.v = t.dataset.v; ST.sub = ""; ST.ev = null; if (NAV.indexOf(ST.v) >= 0) { pref.vista = ST.v; lsSet(K.pref, JSON.stringify(pref)); } render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.v && !a) { ST.et = "mes"; ST.v = t.dataset.v; ST.sub = ""; ST.ev = null; if (NAV.indexOf(ST.v) >= 0) { pref.vista = ST.v; lsSet(K.pref, JSON.stringify(pref)); } render(); window.scrollTo(0, 0); return; }
   if (a === "add") { abrirForm(null); return; }
   if (a === "ap") { var ap0 = apGet(); ap0[t.dataset.k] = t.dataset.x; lsSet(AP_KEY, JSON.stringify(ap0)); apApply(); var y0 = window.scrollY; render(); window.scrollTo(0, y0); return; }
   if (a === "rep-ok") { ST.form.repOk = true; guardar(); return; }
@@ -807,6 +891,11 @@ document.addEventListener("click", function (ev) {
     sel.forEach(function (c) { delete ST.pick[c.r.id]; }); ST.cobroAbierto = q0;
     undo = { t: "ree-del", id: rid }; render(); aviso((md === "Hogar" ? "Saldado en Hogar: " : "Pago de " + q0 + " registrado: ") + peso(tot0) + ".", true); return;
   }
+  if (a === "et") { ST.et = t.dataset.k; render(); window.scrollTo(0, 0); return; }
+  if (a === "hb") { ST.hb = t.dataset.k; render(); return; }
+  if (a === "hm") { ST.hm = t.dataset.k; render(); return; }
+  if (a === "ay") { ST.ay = t.dataset.k; render(); window.scrollTo(0, 0); return; }
+  if (a === "vermes") { ST.mes = t.dataset.k; ST.et = "mes"; render(); window.scrollTo(0, 0); return; }
   if (a === "mm") { ST.mes = addMes(ST.mes, +t.dataset.d); ST.sub = ""; render(); return; }
   if (a === "fsub") { ST.sub = t.dataset.k; render(); return; }
   if (a === "fev") { ST.ev = t.dataset.ev === "∅" ? "" : t.dataset.ev; render(); window.scrollTo(0, 0); return; }
@@ -1054,7 +1143,7 @@ function completoCard() {
   return o + "</section>";
 }
 /* resumen para Patrimonio: solo totales por mes, y solo en este celular */
-function puente() { var o = {}, m0 = hoy().slice(0, 7); for (var k = 0; k < 7; k++) { var m = addMes(m0, -k), a = aggC(m); if (a.cons > 0) o[m] = { gasto: Math.round(a.cons + a.fin - a.hp + a.ap), viajes: Math.round(a.via), casa: Math.round(a.ap), ing: Math.round(a.ing), hip: Math.round(a.hip || 0) }; } lsSet("gastos.resumen", JSON.stringify({ t: Date.now(), meses: o })); }
+function puente() { var o = {}, m0 = hoy().slice(0, 7); for (var k = 0; k < 14; k++) { var m = addMes(m0, -k), a = aggC(m); if (a.cons > 0) o[m] = { gasto: Math.round(a.cons + a.fin - a.hp + a.ap), viajes: Math.round(a.via), casa: Math.round(a.ap), ing: Math.round(a.ing), hip: Math.round(a.hip || 0) }; } lsSet("gastos.resumen", JSON.stringify({ t: Date.now(), meses: o })); }
 /* ---------- anotar una sola vez ---------- */
 function hGrupo(cat, f) { var F = ST.form; if (/^Viajes/.test(cat) || (F && F.b === "via")) { var v = hViaje(f || hoy()); if (v) return "viaje"; } return /\|Danko$/.test(cat) ? "danko" : /^Alimentación|^Transporte/.test(cat) ? "comp" : "otros"; }
 function hMov(id, d, F) {
